@@ -1,0 +1,54 @@
+name: radar
+on:
+  schedule:
+    - cron: "3,13,23,33,43,53 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [bundle.enc, run.py, .github/workflows/radar.yml]
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: radar
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -q -r requirements.txt
+      - uses: actions/cache/restore@v6
+        with:
+          path: state.enc
+          key: state-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: state-
+      - run: python run.py ci
+        env:
+          RADAR_KEY: ${{ secrets.RADAR_KEY }}
+      - uses: actions/cache/save@v6
+        with:
+          path: state.enc
+          key: state-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: public
+          retention-days: 1
+      - id: deploy
+        uses: actions/deploy-pages@v5
+      # Once a day the notes go back to the repository, sealed. It also keeps the schedule alive.
+      - run: |
+          if [ -n "$(git status --porcelain memory.enc.json)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add memory.enc.json && git commit -qm "notes" && git pull -q --rebase && git push -q || true
+          fi
