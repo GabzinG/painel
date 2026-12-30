@@ -20,7 +20,7 @@ from pathlib import Path
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 ROOT = Path(__file__).resolve().parent
-KEEP = ["radar", "site", "tests", "claude_use.py", "read_radar.py", "run.py", "requirements.txt", "README.md", "CLAUDE.md", ".gitignore", ".claude/launch.json", "publish", "config.local.json"]
+KEEP = ["radar", "site", "tests", "claude_use.py", "photos.py", "read_radar.py", "run.py", "requirements.txt", "README.md", "CLAUDE.md", ".gitignore", ".claude/launch.json", "publish", "config.local.json"]
 SKIP = ("__pycache__", ".enc.json", "data.json")
 
 
