@@ -2,6 +2,7 @@
 
     python run.py pack <folder>      seal the project into the folder that goes to GitHub
     python run.py unpack <folder>    get the whole project back (asks for RADAR_KEY in the environment)
+    python run.py restore            on a new PC, from the clone: puts everything back in ~/.claude
     python run.py ci                 what the scheduled job does
 """
 import base64
@@ -20,7 +21,7 @@ from pathlib import Path
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 ROOT = Path(__file__).resolve().parent
-KEEP = ["radar", "site", "tests", "claude_use.py", "photos.py", "read_radar.py", "run.py", "requirements.txt", "README.md", "CLAUDE.md", ".gitignore", ".claude/launch.json", "publish", "config.local.json"]
+KEEP = ["radar", "site", "tests", "claude_use.py", "photos.py", "read_radar.py", "run.py", "requirements.txt", "README.md", "CLAUDE.md", ".gitignore", ".claude/launch.json", "publish", "config.local.json", "brain"]
 SKIP = ("__pycache__", ".enc.json", "data.json")
 
 
@@ -33,7 +34,44 @@ def unlock(box: bytes, key: str) -> bytes:
     return zlib.decompress(AESGCM(hashlib.sha256(key.encode()).digest()).decrypt(box[:12], box[12:], None))
 
 
+def gather():
+    """What was learned lives outside the project, in ~/.claude. It goes into the bundle too, or a formatted PC would lose it."""
+    home, brain = Path.home() / ".claude", ROOT / "brain"
+    skill = home / "skills" / "radar-mapas"
+    if not (skill / "SKILL.md").exists():
+        return
+    shutil.rmtree(brain, ignore_errors=True)
+    shutil.copytree(skill, brain, ignore=shutil.ignore_patterns("__pycache__"))
+    (brain / "memoria").mkdir(exist_ok=True)
+    for p in sorted(home.glob("projects/*/memory/radar-*.md"), key=lambda p: p.stat().st_mtime):  # the newest one wins
+        shutil.copyfile(p, brain / "memoria" / p.name)
+
+
+def restore(key: str):
+    """Never overwrites what is already on the PC, except the project folder itself, which comes from the bundle."""
+    home = Path.home() / ".claude"
+    app, skill, conf = home / "radar" / "app", home / "skills" / "radar-mapas", home / "radar" / "config.json"
+    unpack(app, key)
+    for p in (app / "brain").rglob("*"):
+        to = skill / p.relative_to(app / "brain")
+        if p.is_file() and not to.exists():
+            to.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(p, to)
+    if not conf.exists():
+        conf.write_text(json.dumps({"panel_url": json.loads((app / "config.local.json").read_text("utf8"))["panel_url"], "panel_key": key, "repo": str(ROOT)}, indent=1), encoding="utf8")
+    sys.path.insert(0, str(app))
+    from read_radar import unseal
+    (app / "data").mkdir(exist_ok=True)
+    for name in ("photos", "claude"):
+        box, to = ROOT / f"{name}.enc.json", app / "data" / f"{name}.json"
+        if box.exists() and not to.exists():
+            got = unseal(json.loads(box.read_text("utf8")), key)
+            to.write_text(json.dumps(got if name == "photos" else {**got.get("state", {}), "since": time.time()}), encoding="utf8")
+    print("Pronto. Falta criar o ambiente e a tarefa diária: os passos estão em", app / "CLAUDE.md")
+
+
 def pack(out: Path):
+    gather()
     key = json.loads((ROOT / "config.local.json").read_text("utf8"))["panel_key"]
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w") as tar:
@@ -96,4 +134,4 @@ if __name__ == "__main__":
         secret = os.environ.get("RADAR_KEY", "").strip()
         if not secret:
             sys.exit("RADAR_KEY is not set")
-        sys.exit(ci(secret) if what == "ci" else unpack(Path(sys.argv[2]).resolve(), secret))
+        sys.exit(ci(secret) if what == "ci" else restore(secret) if what == "restore" else unpack(Path(sys.argv[2]).resolve(), secret))
