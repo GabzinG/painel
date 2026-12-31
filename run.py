@@ -22,7 +22,7 @@ from pathlib import Path
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 ROOT = Path(__file__).resolve().parent
-KEEP = ["radar", "site", "tests", "claude_use.py", "photos.py", "read_radar.py", "run.py", "requirements.txt", "README.md", "CLAUDE.md", ".gitignore", ".claude/launch.json", "publish", "config.local.json", "brain", "pc"]
+KEEP = ["radar", "site", "tests", "claude_use.py", "photos.py", "read_radar.py", "run.py", "requirements.txt", "README.md", "CLAUDE.md", ".gitignore", ".claude/launch.json", "publish", "config.local.json", "brain", "pc", "art"]
 SKIP = ("__pycache__", ".enc.json", "data.json")
 
 
@@ -63,11 +63,11 @@ def restore(key: str):
     sys.path.insert(0, str(app))
     from read_radar import unseal
     (app / "data").mkdir(exist_ok=True)
-    for name in ("photos", "claude"):
+    for name in ("photos", "claude", "followers"):
         box, to = ROOT / f"{name}.enc.json", app / "data" / f"{name}.json"
         if box.exists() and not to.exists():
             got = unseal(json.loads(box.read_text("utf8")), key)
-            to.write_text(json.dumps(got if name == "photos" else {**got.get("state", {}), "since": time.time()}), encoding="utf8")
+            to.write_text(json.dumps(got if name != "claude" else {**got.get("state", {}), "since": time.time()}), encoding="utf8")
     print("Pronto. Falta criar o ambiente e a tarefa diária: os passos estão em", app / "CLAUDE.md")
 
 
@@ -105,7 +105,7 @@ def ci(key: str) -> int:
     (work / "data").mkdir(exist_ok=True)
     if state.exists():
         (work / "data" / "radar.db").write_bytes(unlock(state.read_bytes(), key))
-    sealed = ("memory.enc.json", "claude.enc.json", "photos.enc.json")
+    sealed = ("memory.enc.json", "claude.enc.json", "photos.enc.json", "followers.enc.json")
     for name in sealed:
         if (ROOT / name).exists():
             shutil.copyfile(ROOT / name, work / name)
