@@ -10,6 +10,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -21,7 +22,7 @@ from pathlib import Path
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 ROOT = Path(__file__).resolve().parent
-KEEP = ["radar", "site", "tests", "claude_use.py", "photos.py", "read_radar.py", "run.py", "requirements.txt", "README.md", "CLAUDE.md", ".gitignore", ".claude/launch.json", "publish", "config.local.json", "brain"]
+KEEP = ["radar", "site", "tests", "claude_use.py", "photos.py", "read_radar.py", "run.py", "requirements.txt", "README.md", "CLAUDE.md", ".gitignore", ".claude/launch.json", "publish", "config.local.json", "brain", "pc"]
 SKIP = ("__pycache__", ".enc.json", "data.json")
 
 
@@ -110,9 +111,10 @@ def ci(key: str) -> int:
             shutil.copyfile(ROOT / name, work / name)
     env = {**os.environ, "RADAR_BUILD": hashlib.sha256((ROOT / "bundle.enc").read_bytes()).hexdigest()[:7], "PYTHONIOENCODING": "utf-8"}
     env.pop("RADAR_KEY", None)
-    done = None
+    done, done_main = None, ""
     for module in (["radar.main", *sys.argv[2:]], ["radar.pack"]):
         done = subprocess.run([sys.executable, "-m", *module], cwd=work, env=env, capture_output=True, text=True, encoding="utf8", errors="replace")
+        done_main = done_main or done.stdout
         if done.returncode:
             break
     if done.returncode:  # the reason, for whoever has the key
@@ -122,6 +124,7 @@ def ci(key: str) -> int:
     if (work / "memory.enc.json").exists():
         shutil.copyfile(work / "memory.enc.json", ROOT / "memory.enc.json")
     shutil.copytree(work / "public", ROOT / "public", dirs_exist_ok=True)
+    print("\n".join(re.findall(r"^  [a-z, ]+ \d+s$", done_main, re.M)))  # how long each part took, nothing else
     print("ok", round(time.time() - start), "s")
     return 0
 
