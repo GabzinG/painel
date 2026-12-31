@@ -45,12 +45,6 @@ jobs:
           retention-days: 1
       - id: deploy
         uses: actions/deploy-pages@v5
-        continue-on-error: true
-      # GitHub sometimes answers "try again later": wait a little and do it once more.
-      - if: steps.deploy.outcome == 'failure'
-        run: sleep 30
-      - if: steps.deploy.outcome == 'failure'
-        uses: actions/deploy-pages@v5
       # Once a day the notes go back to the repository, sealed. It also keeps the schedule alive.
       - run: |
           if [ -n "$(git status --porcelain memory.enc.json)" ]; then
